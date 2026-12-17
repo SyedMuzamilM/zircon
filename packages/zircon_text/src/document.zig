@@ -42,10 +42,10 @@ pub const Document = struct {
     history: history.History = .{},
     pub fn init(a: std.mem.Allocator, bytes: []const u8) !Document {
         if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
-        return .{ .allocator = a, .root = try rope.fromBytes(a, bytes), .owner = std.Thread.getCurrentId() };
+        return .{ .allocator = a, .root = try rope.fromBytes(a, bytes), .owner = types.ownerId() };
     }
     fn check(self: *const Document) void {
-        std.debug.assert(self.owner == std.Thread.getCurrentId());
+        std.debug.assert(self.owner == types.ownerId());
     }
     pub fn deinit(self: *Document) void {
         self.check();
