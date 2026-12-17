@@ -1019,6 +1019,28 @@ test "Vim search repeats literals and word motion follows shaped tab columns" {
     try t.expectEqual(@as(usize, 4), (try s.pointAt(state.primary().head)).byte_column);
 }
 
+test "Vim reverse repeat includes a literal ending at the cursor" {
+    for ([_][]const u8{ "x", "猫", "cat" }) |query| {
+        const source = try std.mem.concat(t.allocator, u8, &.{ query, query, " ", query });
+        defer t.allocator.free(source);
+        var document = try text.Document.init(t.allocator, source);
+        defer document.deinit();
+        var state = try editor.Editor.init(t.allocator);
+        defer state.deinit();
+        state.setVim(true);
+
+        // The first forward search reaches the adjacent second occurrence.
+        try t.expect(try state.findNext(&document, query, false));
+        try t.expectEqual(query.len, state.primary().head);
+        try vimKeys(&state, &document, "N");
+        try t.expectEqual(@as(usize, 0), state.primary().head);
+        try vimKeys(&state, &document, "N");
+        try t.expectEqual(source.len - query.len, state.primary().head);
+        try vimKeys(&state, &document, "n");
+        try t.expectEqual(@as(usize, 0), state.primary().head);
+    }
+}
+
 test "modal input remains valid across empty Unicode CRLF and mixed command sequences" {
     for ([_][]const u8{ "", "a", "\n\n", "a\r\nb\r\n", "日🙂\n\ttext\nlast" }) |source| {
         var document = try text.Document.init(t.allocator, source);

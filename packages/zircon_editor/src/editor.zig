@@ -711,12 +711,18 @@ pub const Editor = struct {
         var snapshot = document.snapshot();
         defer snapshot.deinit();
         const modal = self.vim.enabled and self.vim.mode != .insert;
-        const start = if (modal and self.primary().empty()) (if (backward) try snapshot.previousBoundary(self.primary().head) else try snapshot.nextBoundary(self.primary().head)) else if (backward) self.primary().range().start else self.primary().range().end;
+        // Backward search already excludes the cursor. Stepping back first
+        // would also exclude a match ending exactly at the cursor.
+        const start = if (backward)
+            self.primary().range().start
+        else if (modal and self.primary().empty())
+            try snapshot.nextBoundary(self.primary().head)
+        else
+            self.primary().range().end;
         const direction: text.Direction = if (backward) .backward else .forward;
         const cached = self.search_revision == snapshot.revision() and std.mem.eql(u8, query, self.search_query);
         const found: ?text.Range = if (cached) blk: {
-            const anchor = if (backward) self.primary().range().start else start;
-            const i = matchIndex(self.search_ranges, anchor, backward) orelse break :blk null;
+            const i = matchIndex(self.search_ranges, start, backward) orelse break :blk null;
             break :blk self.search_ranges[i];
         } else (try snapshot.find(query, start, direction, self.search_case_sensitive)) orelse (try snapshot.find(query, if (backward) snapshot.byteLen() else 0, direction, self.search_case_sensitive));
         // Do not relabel worker matches for another query as current.
