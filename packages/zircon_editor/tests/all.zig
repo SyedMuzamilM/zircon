@@ -1807,3 +1807,42 @@ test "point diagnostics belong to one visual segment including empty and final r
     try t.expect(contains(5, 3, 5, 5));
     try t.expect(contains(0, 0, 0, 0));
 }
+
+test "previous and next wrap in cached matches; changing query invalidates the old list" {
+    var doc = try text.Document.init(t.allocator, "cat dog cat dog");
+    defer doc.deinit();
+    var state = try editor.Editor.init(t.allocator);
+    defer state.deinit();
+    state.search_query = try t.allocator.dupe(u8, "cat");
+    state.search_ranges = try t.allocator.dupe(text.Range, &.{ .{ .start = 0, .end = 3 }, .{ .start = 8, .end = 11 } });
+    state.search_revision = doc.revision();
+    try t.expect(try state.findNext(&doc, "cat", true));
+    try t.expectEqual(@as(usize, 8), state.primary().range().start);
+    try t.expect(try state.findNext(&doc, "cat", false));
+    try t.expectEqual(@as(usize, 0), state.primary().range().start);
+    try t.expect(try state.findNext(&doc, "dog", true));
+    try t.expectEqual(@as(usize, 12), state.primary().range().start);
+    try t.expect(try state.findNext(&doc, "dog", true));
+    try t.expectEqual(@as(usize, 4), state.primary().range().start);
+    try t.expect(!try state.findNext(&doc, "", true));
+}
+
+test "cached search lower bound agrees with linear navigation at every boundary" {
+    const list = [_]text.Range{ .{ .start = 0, .end = 0 }, .{ .start = 3, .end = 4 }, .{ .start = 9, .end = 12 }, .{ .start = 12, .end = 12 } };
+    for (0..list.len + 1) |n| {
+        const matches = list[0..n];
+        for (0..15) |anchor| {
+            var next: ?usize = if (n == 0) null else 0;
+            var prev: ?usize = if (n == 0) null else n - 1;
+            for (matches, 0..) |match, i| {
+                if (match.start >= anchor) {
+                    next = i;
+                    break;
+                }
+                prev = i;
+            }
+            try t.expectEqual(next, editor.Editor.matchIndex(matches, anchor, false));
+            try t.expectEqual(prev, editor.Editor.matchIndex(matches, anchor, true));
+        }
+    }
+}

@@ -173,11 +173,22 @@ test "inline buffer search navigates queued results and applies Unicode regex re
         fn selected(self: *const zircon.Shell) bool {
             return self.tabs.items[self.active].editor.primary().range().end == 3;
         }
+        fn selectedStart(self: *const zircon.Shell) usize {
+            return self.tabs.items[self.active].editor.primary().range().start;
+        }
         fn invalid(self: *const zircon.Shell) bool {
             return self.find.error_text.len > 0;
         }
     };
     try t.expectEqual(@as(usize, 4), try app.read(owner, Read.count, .{}));
+    try t.expect(try app.read(owner, Read.selected, .{}));
+    // Navigate the worker's cached matches through both wrap boundaries.
+    try send(&app, h, .find_previous);
+    try t.expectEqual(@as(usize, 13), try app.read(owner, Read.selectedStart, .{}));
+    try send(&app, h, .find_previous);
+    try t.expectEqual(@as(usize, 8), try app.read(owner, Read.selectedStart, .{}));
+    try send(&app, h, .find_next);
+    try send(&app, h, .find_next);
     try t.expect(try app.read(owner, Read.selected, .{}));
     try click(&app, h, "Match case");
     try waitBufferFind(&app, h);
