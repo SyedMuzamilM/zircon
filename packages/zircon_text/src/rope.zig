@@ -325,6 +325,8 @@ pub const Iterator = struct {
     const Item = struct { node: *const Node, base: usize };
     stack: [128]Item = undefined,
     count: usize = 0,
+    /// Visit right subtrees first; the bytes within each chunk stay in source order.
+    reverse: bool = false,
     start: usize,
     end: usize,
     pub fn init(root: ?*const Node, start: usize, end: usize) Iterator {
@@ -344,8 +346,9 @@ pub const Iterator = struct {
                 .leaf => |bytes| return bytes[iterator.start -| item.base..@min(bytes.len, iterator.end - item.base)],
                 .branch => |b| {
                     std.debug.assert(iterator.count + 2 <= iterator.stack.len);
-                    iterator.stack[iterator.count] = .{ .node = b.right, .base = item.base + b.left.summary.bytes };
-                    iterator.stack[iterator.count + 1] = .{ .node = b.left, .base = item.base };
+                    const right: usize = @intFromBool(iterator.reverse);
+                    iterator.stack[iterator.count + right] = .{ .node = b.right, .base = item.base + b.left.summary.bytes };
+                    iterator.stack[iterator.count + (1 - right)] = .{ .node = b.left, .base = item.base };
                     iterator.count += 2;
                 },
             }

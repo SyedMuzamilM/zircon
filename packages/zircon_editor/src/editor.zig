@@ -690,6 +690,20 @@ pub const Editor = struct {
     pub fn contentHeight(self: *const Editor, snapshot: text.Snapshot) f32 {
         return self.rowY(snapshot.lineCount(), snapshot.revision());
     }
+    /// Return the next/previous index in ordered, non-overlapping worker
+    /// matches. Previous is strictly before the anchor; both directions wrap.
+    pub fn matchIndex(matches: anytype, anchor: usize, backward: bool) ?usize {
+        if (matches.len == 0) return null;
+        var lo: usize = 0;
+        var hi = matches.len;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            if (matches[mid].start < anchor) lo = mid + 1 else hi = mid;
+        }
+        if (backward) return if (lo == 0) matches.len - 1 else lo - 1;
+        return if (lo == matches.len) 0 else lo;
+    }
+
     pub fn findNext(self: *Editor, document: *const text.Document, query: []const u8, backward: bool) !bool {
         if (query.len == 0) return false;
         const owned = try self.allocator.dupe(u8, query);
@@ -697,21 +711,22 @@ pub const Editor = struct {
         var snapshot = document.snapshot();
         defer snapshot.deinit();
         const modal = self.vim.enabled and self.vim.mode != .insert;
-        const start = if (modal and self.primary().empty()) (if (backward) try snapshot.previousBoundary(self.primary().head) else try snapshot.nextBoundary(self.primary().head)) else if (backward) self.primary().range().start else self.primary().range().end;
+        // Backward search already excludes the cursor. Stepping back first
+        // would also exclude a match ending exactly at the cursor.
+        const start = if (backward)
+            self.primary().range().start
+        else if (modal and self.primary().empty())
+            try snapshot.nextBoundary(self.primary().head)
+        else
+            self.primary().range().end;
         const direction: text.Direction = if (backward) .backward else .forward;
-        const found: ?text.Range = if (self.search_revision == snapshot.revision() and std.mem.eql(u8, query, self.search_query)) blk: {
-            if (self.search_ranges.len == 0) break :blk null;
-            if (backward) {
-                var i = self.search_ranges.len;
-                while (i > 0) {
-                    i -= 1;
-                    if (self.search_ranges[i].start < self.primary().range().start) break :blk self.search_ranges[i];
-                }
-                break :blk self.search_ranges[self.search_ranges.len - 1];
-            }
-            for (self.search_ranges) |range| if (range.start >= start) break :blk range;
-            break :blk self.search_ranges[0];
+        const cached = self.search_revision == snapshot.revision() and std.mem.eql(u8, query, self.search_query);
+        const found: ?text.Range = if (cached) blk: {
+            const i = matchIndex(self.search_ranges, start, backward) orelse break :blk null;
+            break :blk self.search_ranges[i];
         } else (try snapshot.find(query, start, direction, self.search_case_sensitive)) orelse (try snapshot.find(query, if (backward) snapshot.byteLen() else 0, direction, self.search_case_sensitive));
+        // Do not relabel worker matches for another query as current.
+        if (!cached) self.search_revision = null;
         self.allocator.free(self.search_query);
         self.search_query = owned;
         self.search_visible = true;

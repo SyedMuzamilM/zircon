@@ -1019,6 +1019,28 @@ test "Vim search repeats literals and word motion follows shaped tab columns" {
     try t.expectEqual(@as(usize, 4), (try s.pointAt(state.primary().head)).byte_column);
 }
 
+test "Vim reverse repeat includes a literal ending at the cursor" {
+    for ([_][]const u8{ "x", "猫", "cat" }) |query| {
+        const source = try std.mem.concat(t.allocator, u8, &.{ query, query, " ", query });
+        defer t.allocator.free(source);
+        var document = try text.Document.init(t.allocator, source);
+        defer document.deinit();
+        var state = try editor.Editor.init(t.allocator);
+        defer state.deinit();
+        state.setVim(true);
+
+        // The first forward search reaches the adjacent second occurrence.
+        try t.expect(try state.findNext(&document, query, false));
+        try t.expectEqual(query.len, state.primary().head);
+        try vimKeys(&state, &document, "N");
+        try t.expectEqual(@as(usize, 0), state.primary().head);
+        try vimKeys(&state, &document, "N");
+        try t.expectEqual(source.len - query.len, state.primary().head);
+        try vimKeys(&state, &document, "n");
+        try t.expectEqual(@as(usize, 0), state.primary().head);
+    }
+}
+
 test "modal input remains valid across empty Unicode CRLF and mixed command sequences" {
     for ([_][]const u8{ "", "a", "\n\n", "a\r\nb\r\n", "日🙂\n\ttext\nlast" }) |source| {
         var document = try text.Document.init(t.allocator, source);
@@ -1806,4 +1828,43 @@ test "point diagnostics belong to one visual segment including empty and final r
     try t.expect(!contains(2, 3, 5, 5));
     try t.expect(contains(5, 3, 5, 5));
     try t.expect(contains(0, 0, 0, 0));
+}
+
+test "previous and next wrap in cached matches; changing query invalidates the old list" {
+    var doc = try text.Document.init(t.allocator, "cat dog cat dog");
+    defer doc.deinit();
+    var state = try editor.Editor.init(t.allocator);
+    defer state.deinit();
+    state.search_query = try t.allocator.dupe(u8, "cat");
+    state.search_ranges = try t.allocator.dupe(text.Range, &.{ .{ .start = 0, .end = 3 }, .{ .start = 8, .end = 11 } });
+    state.search_revision = doc.revision();
+    try t.expect(try state.findNext(&doc, "cat", true));
+    try t.expectEqual(@as(usize, 8), state.primary().range().start);
+    try t.expect(try state.findNext(&doc, "cat", false));
+    try t.expectEqual(@as(usize, 0), state.primary().range().start);
+    try t.expect(try state.findNext(&doc, "dog", true));
+    try t.expectEqual(@as(usize, 12), state.primary().range().start);
+    try t.expect(try state.findNext(&doc, "dog", true));
+    try t.expectEqual(@as(usize, 4), state.primary().range().start);
+    try t.expect(!try state.findNext(&doc, "", true));
+}
+
+test "cached search lower bound agrees with linear navigation at every boundary" {
+    const list = [_]text.Range{ .{ .start = 0, .end = 0 }, .{ .start = 3, .end = 4 }, .{ .start = 9, .end = 12 }, .{ .start = 12, .end = 12 } };
+    for (0..list.len + 1) |n| {
+        const matches = list[0..n];
+        for (0..15) |anchor| {
+            var next: ?usize = if (n == 0) null else 0;
+            var prev: ?usize = if (n == 0) null else n - 1;
+            for (matches, 0..) |match, i| {
+                if (match.start >= anchor) {
+                    next = i;
+                    break;
+                }
+                prev = i;
+            }
+            try t.expectEqual(next, editor.Editor.matchIndex(matches, anchor, false));
+            try t.expectEqual(prev, editor.Editor.matchIndex(matches, anchor, true));
+        }
+    }
 }

@@ -232,20 +232,14 @@ pub fn action(self: *Shell, cx: *ui.Context(Shell), which: commands.Command) !vo
     }
     const backwards = which == .find_previous;
     const modal = current.editor.vim.enabled and current.editor.vim.mode != .insert;
-    var index: usize = if (backwards) result.value.matches.len - 1 else 0;
-    if (backwards) {
-        var i = result.value.matches.len;
-        while (i > 0) {
-            i -= 1;
-            if (result.value.matches[i].start < selected.start) {
-                index = i;
-                break;
-            }
-        }
-    } else for (result.value.matches, 0..) |match, i| if (match.start >= selected.end and !(match.start == selected.start and (modal or match.end == selected.end))) {
-        index = i;
-        break;
-    };
+    const matches = result.value.matches;
+    const anchor = if (backwards) selected.start else selected.end;
+    var index = zircon_editor.Editor.matchIndex(matches, anchor, backwards) orelse return;
+    // Do not get stuck on a zero-width regex or a Vim cursor. The worker
+    // returns unique, ordered start offsets for its non-overlapping matches.
+    const candidate = matches[index];
+    if (!backwards and selected.start == selected.end and candidate.start == selected.start and (modal or candidate.end == selected.end))
+        index = (index + 1) % matches.len;
     const found = result.value.matches[index];
     var snapshot = record.doc.snapshot();
     defer snapshot.deinit();

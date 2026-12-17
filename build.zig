@@ -101,6 +101,15 @@ pub fn build(b: *std.Build) void {
     }) });
     const text_run = b.addRunArtifact(text_tests);
     b.step("test-text", "Test persistent document storage, history, and search").dependOn(&text_run.step);
+    const find_bench = b.addExecutable(.{ .name = "zircon-find-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/bench_find.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zircon_text", .module = text_module }},
+    }) });
+    const find_run = b.addRunArtifact(find_bench);
+    find_run.has_side_effects = true;
+    b.step("bench-find", "Measure uncached backward search near the cursor and on a miss").dependOn(&find_run.step);
     const tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("packages/zircon_ui/tests/all.zig"),
         .target = target,

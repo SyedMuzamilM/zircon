@@ -438,3 +438,41 @@ test "prepared edits reject another document stale commits and repeated commits"
     try expectText("typed new", &doc);
     try expectText("old", &other);
 }
+
+test "backward search respects end bounds, overlap, and multibyte suffixes" {
+    const content = "ababa日🙂aBABa日🙂";
+    var doc = try text.Document.init(t.allocator, content);
+    defer doc.deinit();
+    var s = doc.snapshot();
+    defer s.deinit();
+    for ([_][]const u8{ "aba", "bab", "ba日🙂", "日🙂", "🙂", "a", "not here" }) |needle| {
+        for (0..content.len + 1) |stop| {
+            if (!s.isBoundary(stop)) {
+                try t.expectError(error.InvalidOffset, s.find(needle, stop, .backward, true));
+                continue;
+            }
+            const expected: ?text.Range = if (std.mem.lastIndexOf(u8, content[0..stop], needle)) |pos|
+                .{ .start = pos, .end = pos + needle.len }
+            else
+                null;
+            try t.expectEqual(expected, try s.find(needle, stop, .backward, true));
+        }
+    }
+    try t.expectEqual(text.Range{ .start = 14, .end = 17 }, (try s.find("aba", content.len, .backward, false)).?);
+    try t.expectEqual(null, try s.find("", content.len, .backward, true));
+    try t.expectError(error.InvalidUtf8, s.find("\xff", 0, .backward, true));
+}
+
+test "backward search finds the nearest long pattern across several leaves" {
+    const prefix: [4093]u8 = @splat('q');
+    const run: [9000]u8 = @splat('a');
+    const needle = "YZ" ++ run ++ "日";
+    const content = prefix ++ needle ++ "..." ++ needle ++ "!";
+    var doc = try text.Document.init(t.allocator, content);
+    defer doc.deinit();
+    var s = doc.snapshot();
+    defer s.deinit();
+    const nearer = prefix.len + needle.len + 3;
+    try t.expectEqual(text.Range{ .start = nearer, .end = nearer + needle.len }, (try s.find(needle, content.len, .backward, true)).?);
+    try t.expectEqual(text.Range{ .start = prefix.len, .end = prefix.len + needle.len }, (try s.find(needle, nearer + 20, .backward, true)).?);
+}
