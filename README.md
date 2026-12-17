@@ -23,7 +23,12 @@ Use Zig 0.17.1 through the project-local wrapper:
 ./tools/zig build test-build -Dtarget=aarch64-linux-gnu
 ```
 
-The Linux command compiles portable tests; it does not provide a Linux native adapter. `tools/zig` uses the local compiler when present and otherwise requires Zig 0.17.1 on PATH. It does not replace the global compiler. On macOS, it applies a private [child-process isolation fix](docs/design/darwin-process-isolation.md) to the pinned standard library; direct `zig build` bypasses that fix.
+The Linux cross-compile command builds portable tests only. To run the opt-in
+[native Linux editor prototype](examples/native_editor/README.md) use
+`./tools/zig build native-editor`. It presents the existing editor canvas in
+a Linux window, not the full macOS workspace.
+
+`tools/zig` uses the local compiler when present and otherwise requires Zig 0.17.1 on PATH. It does not replace the global compiler. On macOS, it applies a private [child-process isolation fix](docs/design/darwin-process-isolation.md) to the pinned standard library; direct `zig build` bypasses that fix.
 
 Read [implementation status](docs/status.md) for tested coverage and limitations, [package usage](packages/zircon_ui/README.md), [runtime design](docs/design/runtime.md), [editor design](docs/design/editor.md), [source research](docs/research/gpui-and-nanoui.md), and the [Zed/GPUI comparison](docs/research/zed-gpui-vs-zircon-2026-11-07.md). Full Zed feature parity and performance advantages have not been established.
 
