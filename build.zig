@@ -1,6 +1,7 @@
 //! Framework-first build. Core tests import no native window or GPU modules.
 const std = @import("std");
 pub fn build(b: *std.Build) void {
+    const web_package = addWeb(b);
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const test_filters: []const []const u8 = if (b.option([]const u8, "test-filter", "Run portable editor/application tests matching this substring")) |filter| b.allocator.dupe([]const u8, &.{filter}) catch @panic("OOM") else &.{};
@@ -320,6 +321,7 @@ pub fn build(b: *std.Build) void {
     check.dependOn(&editor_run.step);
     check.dependOn(&app_run.step);
     check.dependOn(&format.step);
+    check.dependOn(web_package);
     b.getInstallStep().dependOn(check);
 }
 
@@ -331,4 +333,38 @@ fn sidebarBenchmark(b: *std.Build, ui: *std.Build.Module, target: std.Build.Reso
     module.addOptions("sidebar_options", options);
     const exe = b.addExecutable(.{ .name = name, .root_module = module });
     b.step(name, "Build the single-row sidebar selection benchmark").dependOn(&b.addInstallArtifact(exe, .{}).step);
+}
+
+/// Build a self-contained, local HTML file. No server, Cargo, SDK or npm
+/// install is required. The portable editor does not link the window backend.
+fn addWeb(b: *std.Build) *std.Build.Step {
+    const target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
+    const text = b.dependency("zircon_text", .{ .target = target, .optimize = .ReleaseSafe }).module("zircon_text");
+    const core = b.addExecutable(.{
+        .name = "zircon-web",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("apps/zircon_web/core.zig"),
+            .target = target,
+            .single_threaded = true,
+            .optimize = .ReleaseSafe,
+            .strip = true,
+            .imports = &.{.{ .name = "zircon_text", .module = text }},
+        }),
+    });
+    core.entry = .disabled;
+    core.rdynamic = true;
+    const pack = b.addSystemCommand(&.{"python3"});
+    pack.addFileArg(b.path("tools/package_web.py"));
+    pack.addFileArg(b.path("apps/zircon_web/index.html"));
+    pack.addFileArg(b.path("apps/zircon_web/styles.css"));
+    pack.addFileArg(b.path("apps/zircon_web/app.js"));
+    pack.addArtifactArg(core);
+    const html = pack.addOutputFileArg("zircon.html");
+    const install = b.addInstallFile(html, "web/zircon.html");
+    b.step("web", "Build the offline WebAssembly text editor").dependOn(&install.step);
+    const test_web = b.addSystemCommand(&.{"node"});
+    test_web.addFileArg(b.path("tools/test_web.mjs"));
+    test_web.addFileArg(html);
+    b.step("test-web", "Check the packaged WebAssembly core using Node.js").dependOn(&test_web.step);
+    return &pack.step;
 }

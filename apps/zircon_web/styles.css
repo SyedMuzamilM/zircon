@@ -1,0 +1,118 @@
+:root {
+  color-scheme: light dark;
+  --bg: #edf1f5;
+  --paper: #fff;
+  --line: #dbe1e8;
+  --ink: #192536;
+  --muted: #505f72;
+  --brand: #185bc1;
+  --hover: #e4edfc;
+  --button: #195cc3;
+  --danger: #a73018;
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font: 15px/1.4 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10141b;
+    --paper: #181e28;
+    --line: #2e3744;
+    --ink: #e5edf8;
+    --muted: #9facc1;
+    --brand: #8bbfff;
+    --hover: #263855;
+    --danger: #ffa58d;
+  }
+}
+* { box-sizing: border-box; }
+[hidden], #notice:empty { display: none; }
+body {
+  margin: auto;
+  max-width: 1120px;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 230px;
+  background: var(--bg);
+  padding: max(12px, env(safe-area-inset-top)) 24px max(10px, env(safe-area-inset-bottom));
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+header, .toolbar, .brand, nav, #search, .filename, .status { display: flex; align-items: center; }
+header, .toolbar, .status { justify-content: space-between; }
+header { gap: 8px; padding: 4px 0 16px; }
+.brand { font-size: 21px; font-weight: 680; letter-spacing: -.7px; gap: 8px; }
+.brand svg, #modified { color: var(--brand); }
+.brand span { color: var(--muted); font-size: 10px; letter-spacing: 1.3px; padding-top: 4px; }
+nav { gap: 4px; }
+button, textarea, input { color: inherit; font: inherit; border: 0; background: transparent; }
+button {
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 42px;
+  min-width: 42px;
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+button svg { stroke: currentColor; stroke-width: 1.8; fill: none; width: 20px; stroke-linecap: round; stroke-linejoin: round; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+button:hover:not(:disabled), [aria-pressed="true"], [aria-expanded="true"] { background: var(--hover); color: var(--brand); }
+button:disabled { opacity: .38; cursor: default; }
+#download { color: white; background: var(--button); margin-left: 4px; }
+#download:hover { background: #0c4aaa; }
+main {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  flex: 1;
+  min-height: 130px;
+  overflow: hidden;
+  box-shadow: 0 7px 32px #162b4610;
+}
+.toolbar, #search { border-bottom: 1px solid var(--line); gap: 8px; padding: 6px 12px 6px 22px; }
+.filename { font: 14px var(--mono); min-width: 0; gap: 8px; }
+#name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; }
+#modified { font-size: 12px; }
+#query { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; padding: 8px; font-size: 16px; }
+#notice { color: var(--brand); padding: 6px 22px; font-size: 13px; }
+#notice.error { color: var(--danger); }
+#editor {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  flex: 1;
+  outline: none;
+  padding: 20px 22px;
+  font: 16px/1.65 var(--mono);
+  resize: none;
+  tab-size: 4;
+  caret-color: var(--brand);
+}
+#editor:focus-visible { box-shadow: inset 3px 0 0 var(--brand); }
+#editor::selection { background: #528ced75; }
+.status { color: var(--muted); font: 12px/1.5 var(--mono); border-top: 1px solid var(--line); padding: 9px 22px; }
+footer { font-size: 12px; text-align: center; color: var(--muted); padding-top: 12px; }
+@media (max-width: 550px) {
+  body { padding: max(5px, env(safe-area-inset-top)) 6px max(7px, env(safe-area-inset-bottom)); }
+  .brand { font-size: 18px; gap: 4px; }
+  .brand span { display: none; }
+  .brand svg { width: 23px; }
+  header { padding: 3px 5px 8px; }
+  button { min-width: 40px; padding: 0 7px; }
+  .toolbar, #search { padding: 4px 5px 4px 12px; gap: 2px; }
+  .toolbar nav { gap: 0; }
+  #editor, .status, #notice { padding-left: 12px; padding-right: 12px; }
+  footer { font-size: 11px; padding-top: 8px; }
+}
+@media (max-height: 420px) {
+  header { padding-block: 0 4px; }
+  footer { display: none; }
+  .status { padding-block: 4px; }
+  .toolbar, #search { padding-block: 1px; }
+  main { overflow-y: auto; }
+}

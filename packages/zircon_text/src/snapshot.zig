@@ -52,13 +52,13 @@ pub const Snapshot = struct {
     state_value: u64,
     owner: std.Thread.Id,
     pub fn clone(self: Snapshot) Snapshot {
-        std.debug.assert(self.owner == std.Thread.getCurrentId());
+        std.debug.assert(self.owner == types.ownerId());
         var result = self;
         result.root = rope.retain(self.root);
         return result;
     }
     pub fn deinit(self: *Snapshot) void {
-        std.debug.assert(self.owner == std.Thread.getCurrentId());
+        std.debug.assert(self.owner == types.ownerId());
         rope.release(self.allocator, self.root);
         self.* = undefined;
     }
@@ -183,7 +183,7 @@ pub const Snapshot = struct {
         return search.find(self, needle, from, direction, case_sensitive);
     }
     pub fn debugValidate(self: Snapshot) !rope.Stats {
-        std.debug.assert(self.owner == std.Thread.getCurrentId());
+        std.debug.assert(self.owner == types.ownerId());
         return rope.validate(self.root);
     }
 };

@@ -2,6 +2,11 @@
 
 Zircon UI is an independent native UI framework in Zig. Zircon is a native text editor built on that framework, in separate packages. GPUI and NanoUI are architectural references, not dependencies. The [user-supplied specification](docs/specification/framework-api-v0.1.md) is preserved unchanged.
 
+For a lightweight, local-only editor without the macOS window backend, run
+`./tools/zig build web` and open `zig-out/web/zircon.html` in a browser.
+[Zircon Web](apps/zircon_web/README.md) uses the same Zig text core, not the
+full desktop interface. Download a copy before closing.
+
 For framework development, start with the [Zircon UI API reference and remaining work](docs/zircon-ui.md) and [app setup guide](docs/zircon-ui-usage.md).
 
 The framework now opens macOS windows through `App.openWindow` and runs them through `App.run`. It owns entity state, transactional frame trees, layout, input dispatch, focus/capture, CoreText measurement, Metal rendering, custom elements, animations, observations, typed events, and owned background jobs. Direct Zig bindings call system APIs; there are no C headers or Objective-C implementation files.
