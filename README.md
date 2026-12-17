@@ -25,8 +25,8 @@ Use Zig 0.17.1 through the project-local wrapper:
 
 The Linux cross-compile command builds portable tests only. To run the opt-in
 [native Linux editor prototype](examples/native_editor/README.md) use
-`./tools/zig build native-editor`. It presents the existing editor canvas in
-a Linux window, not the full macOS workspace.
+`./tools/zig build native-editor`. Add `-- path/to/file.zig` to edit one existing file.
+This is a Linux editor surface, not the full macOS workspace.
 
 `tools/zig` uses the local compiler when present and otherwise requires Zig 0.17.1 on PATH. It does not replace the global compiler. On macOS, it applies a private [child-process isolation fix](docs/design/darwin-process-isolation.md) to the pinned standard library; direct `zig build` bypasses that fix.
 

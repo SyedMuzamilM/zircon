@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
     const multibuffer_module = multibuffer_dependency.module("zircon_multibuffer");
     const editor_dependency = b.dependency("zircon_editor", .{ .target = target, .optimize = optimize, .native = false });
     const editor_module = editor_dependency.module("zircon_editor");
-    if (target.result.os.tag == .linux) addNativeEditor(b, target, optimize, module, editor_module, text_module);
+    if (target.result.os.tag == .linux) addNativeEditor(b, target, optimize, module, editor_module, text_module, workspace_module);
     const widgets_module = b.dependency("zircon_widgets", .{ .target = target, .optimize = optimize, .native = false }).module("zircon_widgets");
     const git_ui_module = b.dependency("zircon_git_ui", .{ .target = target, .optimize = optimize, .native = false }).module("zircon_git_ui");
     const git_module = b.dependency("zircon_git", .{ .target = target, .optimize = optimize }).module("zircon_git");
@@ -336,7 +336,7 @@ fn sidebarBenchmark(b: *std.Build, ui: *std.Build.Module, target: std.Build.Reso
 
 /// An opt-in Linux editor surface. Normal portable tests and the existing
 /// macOS build must not require Linux headers, a window server or a GPU.
-fn addNativeEditor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, ui: *std.Build.Module, editor: *std.Build.Module, text: *std.Build.Module) void {
+fn addNativeEditor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, ui: *std.Build.Module, editor: *std.Build.Module, text: *std.Build.Module, workspace: *std.Build.Module) void {
     const bindings = b.addTranslateC(.{ .root_source_file = b.path("examples/native_editor/linux.h"), .target = target, .optimize = optimize });
     for ([_][]const u8{ "sdl2", "glesv2", "freetype2" }) |lib| bindings.linkSystemLibrary(lib, .{ .use_pkg_config = .force });
     const exe = b.addExecutable(.{
@@ -351,13 +351,18 @@ fn addNativeEditor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: st
                 .{ .name = "zircon_ui", .module = ui },
                 .{ .name = "zircon_editor", .module = editor },
                 .{ .name = "zircon_text", .module = text },
+                .{ .name = "zircon_workspace", .module = workspace },
             },
         }),
     });
     exe.root_module.addAnonymousImport("lilex", .{ .root_source_file = b.path("packages/zircon_ui/src/text/fonts/Lilex-Regular.ttf") });
     const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
     b.step("native-editor", "Run the experimental Linux editor surface").dependOn(&run.step);
     const verify = b.addRunArtifact(exe);
     verify.addArg("--verify");
-    b.step("test-native-editor", "Exercise the Linux editor and verify GLES framebuffer pixels").dependOn(&verify.step);
+    const check = b.step("test-native-editor", "Verify Linux editor saves and GLES framebuffer pixels");
+    check.dependOn(&verify.step);
+    const tests = b.addTest(.{ .root_module = exe.root_module });
+    check.dependOn(&b.addRunArtifact(tests).step);
 }

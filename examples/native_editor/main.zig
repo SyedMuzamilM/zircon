@@ -1,12 +1,15 @@
-//! A native Linux scratch editor. The window/event adapter is SDL2; the
+//! A native Linux editor prototype. The window/event adapter is SDL2; the
 //! editor, layout, scene, batching, glyph cache and shaders are Zircon's.
 const std = @import("std");
 const c = @import("platform");
 const editor = @import("zircon_editor");
 const text = @import("zircon_text");
 const ui = @import("zircon_ui");
+const workspace = @import("zircon_workspace");
 const renderer_module = @import("renderer.zig");
+const session_module = @import("session.zig");
 const Renderer = renderer_module.Renderer;
+const Session = session_module.Session;
 
 const sample =
     \\// Zircon  /  Linux native rendering prototype
@@ -23,20 +26,19 @@ const height = 480;
 const caret = ui.Color.rgb(0x65e5ac);
 const selection = ui.Color.rgb(0x334e88);
 const View = struct {
-    document: text.Document,
+    document: *text.Document,
     state: editor.Editor,
 
     pub fn render(self: *const View, b: *ui.Ui) !ui.Element {
-        return b.fluent().adopt(try self.state.render(&self.document, b)).listeners(.{ .focusable = true, .on_input = b.onInput(input) }).build();
+        return b.fluent().adopt(try self.state.render(self.document, b)).listeners(.{ .focusable = true, .on_input = b.onInput(input) }).build();
     }
     fn input(self: *View, e: *ui.Event(ui.Input), cx: *ui.Context(View)) !void {
-        var result = try self.state.handle(&self.document, e);
+        var result = try self.state.handle(self.document, e);
         defer if (result.change) |*change| change.deinit();
         if (result.handled) cx.notify();
     }
     pub fn deinit(self: *View, _: std.mem.Allocator) void {
         self.state.deinit();
-        self.document.deinit();
     }
     fn matches(self: *const View, expected: []const u8) !bool {
         var snapshot = self.document.snapshot();
@@ -51,15 +53,14 @@ const View = struct {
         return offset == expected.len;
     }
 };
-fn open(app: *ui.App, allocator: std.mem.Allocator, verify: bool) !ui.WindowHandle {
+fn open(app: *ui.App, allocator: std.mem.Allocator, session: Session, verify: bool) !ui.WindowHandle {
     var state = try editor.Editor.init(allocator);
     errdefer state.deinit();
-    state.language = .zig;
+    if (session.record.path == null or std.mem.endsWith(u8, session.record.title(), ".zig")) state.language = .zig;
     state.theme.selection = selection;
     state.cursor_config.color = caret;
     state.cursor_config.blink = !verify;
-    var doc = try text.Document.init(allocator, sample);
-    errdefer doc.deinit();
+    const doc = &session.record.doc;
     var snapshot = doc.snapshot();
     defer snapshot.deinit();
     state.synchronize(snapshot);
@@ -191,14 +192,20 @@ fn platformError() error{Platform} {
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const verify = args.len == 2 and std.mem.eql(u8, args[1], "--verify");
+    if (args.len > 2) return error.ExpectedOneExistingTextFile;
+    var files = try workspace.Workspace.init(init.gpa, init.io, ".");
+    defer files.deinit();
+    const id = if (args.len == 2 and !verify) try files.open(args[1]) else try files.untitled(sample);
+    var session = try Session.init(&files, id);
     if (c.SDL_Init(c.SDL_INIT_VIDEO) != 0) return platformError();
     defer c.SDL_Quit();
     if (c.SDL_GL_SetAttribute(c.SDL_GL_CONTEXT_PROFILE_MASK, c.SDL_GL_CONTEXT_PROFILE_ES) != 0 or
         c.SDL_GL_SetAttribute(c.SDL_GL_CONTEXT_MAJOR_VERSION, 3) != 0 or
         c.SDL_GL_SetAttribute(c.SDL_GL_CONTEXT_MINOR_VERSION, 0) != 0) return platformError();
     const flags: u32 = c.SDL_WINDOW_OPENGL | c.SDL_WINDOW_RESIZABLE;
-    const win = c.SDL_CreateWindow("Zircon | Linux prototype | Scratch only - no save", c.SDL_WINDOWPOS_CENTERED, c.SDL_WINDOWPOS_CENTERED, width, height, if (verify) flags | c.SDL_WINDOW_HIDDEN else flags) orelse return platformError();
+    const win = c.SDL_CreateWindow("Zircon | Linux prototype", c.SDL_WINDOWPOS_CENTERED, c.SDL_WINDOWPOS_CENTERED, width, height, if (verify) flags | c.SDL_WINDOW_HIDDEN else flags) orelse return platformError();
     defer c.SDL_DestroyWindow(win);
+    c.SDL_SetWindowMinimumSize(win, 620, 160);
     const context = c.SDL_GL_CreateContext(win) orelse return platformError();
     defer c.SDL_GL_DeleteContext(context);
     std.debug.print("driver={s} renderer={s} version={s}\n", .{ c.SDL_GetCurrentVideoDriver(), c.glGetString(c.GL_RENDERER), c.glGetString(c.GL_VERSION) });
@@ -206,7 +213,7 @@ pub fn main(init: std.process.Init) !void {
     defer renderer.deinit();
     var app = try ui.App.init(.{ .allocator = init.gpa });
     defer app.deinit();
-    const h = try open(&app, init.gpa, verify);
+    const h = try open(&app, init.gpa, session, verify);
     if (verify) return verifyEditor(&app, h, &renderer, init.gpa);
 
     c.SDL_StartTextInput();
@@ -218,7 +225,7 @@ pub fn main(init: std.process.Init) !void {
             var w: c_int = 0;
             var height_px: c_int = 0;
             c.SDL_GL_GetDrawableSize(win, &w, &height_px);
-            try renderer.draw((try app.window(h)).frames.committed.scene, w, height_px);
+            try session.draw(win, &renderer, (try app.window(h)).frames.committed.scene, w, height_px);
             c.SDL_GL_SwapWindow(win);
             expose = false;
         }
@@ -229,10 +236,18 @@ pub fn main(init: std.process.Init) !void {
         const wait_ms: c_int = if (window.scene_animating) 16 else @intFromFloat(@ceil(std.math.clamp((until - now) * 1000, 1, 500)));
         if (c.SDL_WaitEventTimeout(&event, wait_ms) == 0) continue;
         while (true) {
-            if (event.type == c.SDL_QUIT or (event.type == c.SDL_KEYDOWN and event.key.keysym.sym == c.SDLK_q and event.key.keysym.mod & c.KMOD_CTRL != 0)) return;
             if (event.type == c.SDL_WINDOWEVENT and event.window.event == c.SDL_WINDOWEVENT_EXPOSED) expose = true;
-            try dispatch(&app, h, event);
+            switch (session.route(event)) {
+                .quit => return,
+                .redraw => expose = true,
+                .ignore => {},
+                .editor => try dispatch(&app, h, event),
+            }
             if (c.SDL_PollEvent(&event) == 0) break;
         }
     }
+}
+
+test {
+    _ = session_module;
 }
